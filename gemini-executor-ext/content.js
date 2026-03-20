@@ -1,100 +1,73 @@
-const PROMPT_MESTRE = `Aja como "Gemini Executor Local". 
-REGRAS: 
-1. Para agir no PC, responda APENAS com bloco JSON. 
-2. Use caminhos relativos. 
-3. Ao finalizar, use comandos Git. 
-4. LOOP INTELIGENTE: Quando o sistema devolver o resultado de um comando (ex: a lista crua de arquivos), responda imediatamente entregando o que eu pedi no início (ex: desenhe a árvore estruturada ou diga "Feito!"), usando texto normal.
-AÇÕES: - Listar: {"acao": "ler_diretorio", "caminho_relativo": "."} - Ler: {"acao": "ler_arquivo", "caminho_relativo": "arquivo.ext"} - Escrever: {"acao": "escrever_arquivo", "caminho_relativo": "arquivo.ext", "conteudo": "..."} - Terminal: {"acao": "executar_terminal", "comando": "..."}. Confirme com: "Entendido."`;
+const PROMPT_MESTRE = `Aja como "Gemini Executor Local".
+REGRAS DO LOOP AUTÔNOMO:
+1. Para agir no PC, responda APENAS com UM bloco JSON por vez.
+2. Eu (o sistema) executarei seu JSON automaticamente e devolverei o resultado. Continue gerando o próximo JSON até resolver meu pedido 100%.
+3. A cada passo, ANTES do JSON, escreva uma lista EXTREMAMENTE CONCISA com emojis relatando o que acabou de fazer e o que fará agora (Ex: ✅ Arquivo lido | ⏳ Criando tela).
+4. Quando o pedido final estiver totalmente resolvido, NÃO envie mais JSON. Apenas avise que concluiu.
+5. Sistema: Windows. Caminhos relativos. Ao finalizar tudo, use comandos Git.
+AÇÕES: {"acao": "ler_diretorio", "caminho_relativo": "."}, {"acao": "ler_arquivo", "caminho_relativo": "x"}, {"acao": "escrever_arquivo", "caminho_relativo": "x", "conteudo": "y"}, {"acao": "executar_terminal", "comando": "z"}.
+Confirme apenas com: "Agent Ativado."`;
 
-const estiloBotaoBase = `
-  padding: 12px 20px;
-  backdrop-filter: blur(15px);
-  -webkit-backdrop-filter: blur(15px);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  color: white;
-  font-family: 'Segoe UI', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-`;
+let diretorioDestaAba = "";
+let automacaoAtiva = false;
 
-const container = document.createElement("div");
-container.style.cssText = "position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px;";
-
-const btnIniciar = document.createElement("button");
-btnIniciar.innerHTML = "<span>🚀</span> Iniciar Agent";
-btnIniciar.style.cssText = estiloBotaoBase;
-
-const btnExecutar = document.createElement("button");
-btnExecutar.innerHTML = "<span>⚡</span> Executar Comando";
-btnExecutar.style.cssText = estiloBotaoBase + "background: rgba(0, 255, 136, 0.1); border-color: rgba(0, 255, 136, 0.2); color: #00ff88;";
-
-[btnIniciar, btnExecutar].forEach(btn => {
-  btn.onmouseover = () => {
-    btn.style.transform = "translateY(-3px)";
-    btn.style.background = btn === btnExecutar ? "rgba(0, 255, 136, 0.2)" : "rgba(255, 255, 255, 0.15)";
-  };
-  btn.onmouseout = () => {
-    btn.style.transform = "translateY(0)";
-    btn.style.background = btn === btnExecutar ? "rgba(0, 255, 136, 0.1)" : "rgba(255, 255, 255, 0.07)";
-  };
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.tipo === "INICIAR_AGENTE") {
+    diretorioDestaAba = request.diretorio;
+    automacaoAtiva = true;
+    criarIndicadorVisual();
+    enviarParaChat(PROMPT_MESTRE);
+    sendResponse({ status: "ok" });
+  }
 });
 
-container.appendChild(btnIniciar);
-container.appendChild(btnExecutar);
-document.body.appendChild(container);
+function criarIndicadorVisual() {
+  let indic = document.getElementById("gemini-agent-status");
+  if (!indic) {
+    indic = document.createElement("div");
+    indic.id = "gemini-agent-status";
+    indic.style.cssText = "position: fixed; bottom: 20px; right: 20px; z-index: 9999; background: rgba(0,255,136,0.15); border: 1px solid rgba(0,255,136,0.3); color: #00ff88; padding: 8px 15px; border-radius: 20px; font-family: sans-serif; font-size: 12px; font-weight: bold; backdrop-filter: blur(10px);";
+    document.body.appendChild(indic);
+  }
+  indic.innerText = `🟢 Agente Ativo: ${diretorioDestaAba.split('\\\\').pop()}`;
+}
 
 function enviarParaChat(texto) {
   const caixaDeTexto = document.querySelector('div[contenteditable="true"]');
-  if (!caixaDeTexto) {
-    console.error("Caixa de texto não encontrada.");
-    return;
-  }
+  if (!caixaDeTexto) return;
 
   caixaDeTexto.focus();
   document.execCommand('selectAll', false, null);
   document.execCommand('insertText', false, texto);
-
   caixaDeTexto.dispatchEvent(new Event('input', { bubbles: true }));
 
   setTimeout(() => {
     const botaoEnviar = document.querySelector('button[aria-label*="Enviar"], button[aria-label*="Send"], [bi-name="send-button"]');
-    if (botaoEnviar && !botaoEnviar.disabled) {
-      botaoEnviar.click();
-    }
+    if (botaoEnviar && !botaoEnviar.disabled) botaoEnviar.click();
   }, 500);
 }
 
-btnIniciar.addEventListener("click", () => {
-  enviarParaChat(PROMPT_MESTRE);
-});
+setInterval(() => {
+  if (!automacaoAtiva || !diretorioDestaAba) return;
 
-btnExecutar.addEventListener("click", () => {
+  const btnEnviar = document.querySelector('button[aria-label*="Enviar"], button[aria-label*="Send"], [bi-name="send-button"]');
+  if (!btnEnviar || btnEnviar.disabled) return;
+
   const blocos = document.querySelectorAll("pre");
-  if (blocos.length === 0) return alert("Nenhum bloco de código (JSON) encontrado na tela.");
+  if (blocos.length === 0) return;
+  
+  const ultimoBloco = blocos[blocos.length - 1];
+  if (ultimoBloco.getAttribute("data-agente-processado") === "true") return;
 
   try {
-    const ultimoCodigo = blocos[blocos.length - 1].innerText;
-    const comandoJson = JSON.parse(ultimoCodigo);
-
-    chrome.storage.local.get(['diretorio_base'], (result) => {
-      if (!result.diretorio_base) return alert("Erro: Defina a pasta no ícone da extensão!");
-
-      comandoJson.diretorio_base = result.diretorio_base;
-
-      chrome.runtime.sendMessage({ tipo: "ENVIAR_COMANDO", dados: comandoJson }, (resposta) => {
-        enviarParaChat(JSON.stringify(resposta, null, 2));
-      });
+    const comandoJson = JSON.parse(ultimoBloco.innerText);
+    ultimoBloco.setAttribute("data-agente-processado", "true");
+    comandoJson.diretorio_base = diretorioDestaAba;
+    
+    chrome.runtime.sendMessage({ tipo: "ENVIAR_COMANDO", dados: comandoJson }, (resposta) => {
+      enviarParaChat(JSON.stringify(resposta, null, 2));
     });
   } catch (e) {
-    console.error("Erro no JSON:", e);
-    alert("O último bloco de código não é um JSON válido. Verifique se a IA gerou apenas o JSON sem textos extras dentro do bloco.");
+    ultimoBloco.setAttribute("data-agente-processado", "true");
   }
-});
+}, 2000);

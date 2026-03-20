@@ -1,21 +1,19 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const dirInput = document.getElementById('dirInput');
-  const btnSalvar = document.getElementById('btnSalvar');
-  const status = document.getElementById('status');
+  const input = document.getElementById('dirInput');
 
-  // Carrega o diretório salvo anteriormente
-  chrome.storage.local.get(['diretorio_base'], (result) => {
-    if (result.diretorio_base) {
-      dirInput.value = result.diretorio_base;
-    }
+  chrome.tabs.query({active: true, currentWindow: true}, (tabs) => {
+    chrome.tabs.sendMessage(tabs[0].id, { tipo: "BUSCAR_DIRETORIO" }, (resp) => {
+      if (resp && resp.diretorio) input.value = resp.diretorio;
+    });
   });
 
-  // Salva o novo diretório
-  btnSalvar.addEventListener('click', () => {
-    const diretorio = dirInput.value.trim();
-    chrome.storage.local.set({ diretorio_base: diretorio }, () => {
-      status.style.display = 'block';
-      setTimeout(() => status.style.display = 'none', 2000);
+  document.getElementById('btnSalvar').addEventListener('click', () => {
+    const dir = input.value.trim();
+    if (!dir) return alert("Defina um diretório.");
+    chrome.tabs.query({active: true, currentWindow: true}, (tabs) => {
+      chrome.tabs.sendMessage(tabs[0].id, { tipo: "INICIAR_AGENTE", diretorio: dir }, () => {
+        window.close();
+      });
     });
   });
 });
