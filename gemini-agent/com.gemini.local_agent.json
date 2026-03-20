@@ -1,0 +1,9 @@
+{
+  "name": "com.gemini.local_agent",
+  "description": "Executor Local para o Gemini",
+  "path": "C:\\Users\\User\\source\\repos\\gemini-executor-ext\\gemini-agent\\runner.bat",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://akjakeobkemhnfmoflgkdffdincjildg/"
+  ]
+}
